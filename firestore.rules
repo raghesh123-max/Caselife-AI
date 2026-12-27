@@ -1,0 +1,255 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidRole(role) {
+      return role in ['lawyer', 'student', 'researcher'];
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['English', 'Hindi', 'Hinglish'];
+    }
+
+    function isValidModel(model) {
+      return model in [
+        'gemini-helium',
+        'gemini-3.5-flash-lite',
+        'gemini-4-hydrogen',
+        'gemini-4-neon',
+        'gemini-4-carbon'
+      ];
+    }
+
+    function isValidReportType(t) {
+      return t in [
+        'research',
+        'agreement_review',
+        'legal_risks',
+        'student_explanation',
+        'timeline',
+        'opposing_arguments',
+        'custom'
+      ];
+    }
+
+    function isCaseOwnerDoc(caseId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/cases/$(caseId))
+        && get(/databases/$(database)/documents/cases/$(caseId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints (called on BOTH create & update) ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'role', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'fullName', 'role', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && isValidRole(data.role)
+        && isValidLanguage(data.preferredLanguage)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'selectedGeminiModel', 'useLocalSearchOnly', 'preferredLanguage', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'selectedGeminiModel', 'useLocalSearchOnly', 'preferredLanguage', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidModel(data.selectedGeminiModel)
+        && data.useLocalSearchOnly is bool
+        && isValidLanguage(data.preferredLanguage)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomTemplate(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'instructions', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'description', 'instructions', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.instructions is string && data.instructions.size() >= 10 && data.instructions.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLegalCase(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'jurisdiction', 'caseType', 'isSample', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'referenceCode', 'jurisdiction', 'courtOrForum', 'caseType', 'description', 'isSample', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() <= 60))
+        && data.jurisdiction is string && data.jurisdiction.size() >= 2 && data.jurisdiction.size() <= 100
+        && (!('courtOrForum' in data) || (data.courtOrForum is string && data.courtOrForum.size() <= 120))
+        && data.caseType is string && data.caseType.size() >= 2 && data.caseType.size() <= 80
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.isSample is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedAnswer(data, caseId) {
+      return data.keys().hasAll(['ownerId', 'caseId', 'title', 'content', 'citationCount', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'caseId', 'title', 'content', 'citationCount', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.caseId)
+        && data.caseId == caseId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 20000
+        && data.citationCount is int && data.citationCount >= 0 && data.citationCount <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidResearchReport(data, caseId) {
+      return data.keys().hasAll(['ownerId', 'caseId', 'title', 'reportType', 'contentMarkdown', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'caseId', 'title', 'reportType', 'contentMarkdown', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.caseId)
+        && data.caseId == caseId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isValidReportType(data.reportType)
+        && data.contentMarkdown is string && data.contentMarkdown.size() >= 1 && data.contentMarkdown.size() <= 50000
+        && data.createdAt is timestamp;
+    }
+
+    // ---- User Profile (PII strictly owner-only) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'preferredLanguage', 'updatedAt']);
+      allow delete: if false;
+
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(settingId)
+          && isValidUserSettings(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(settingId)
+          && isOwner(userId)
+          && isValidUserSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['selectedGeminiModel', 'useLocalSearchOnly', 'preferredLanguage', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /templates/{templateId} {
+        allow get: if isValidId(userId) && isValidId(templateId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(templateId)
+          && isValidCustomTemplate(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(templateId)
+          && isOwner(userId)
+          && isValidCustomTemplate(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'instructions']);
+        allow delete: if isValidId(userId) && isValidId(templateId) && isOwner(userId);
+      }
+    }
+
+    // ---- Isolated Cases & Subcollections ----
+    match /cases/{caseId} {
+      allow get: if isValidId(caseId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(caseId)
+        && isValidLegalCase(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(caseId)
+        && existing().ownerId == request.auth.uid
+        && isValidLegalCase(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'referenceCode', 'jurisdiction', 'courtOrForum', 'caseType', 'description', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(caseId) && existing().ownerId == request.auth.uid;
+
+      match /savedAnswers/{answerId} {
+        allow get: if isValidId(caseId) && isValidId(answerId) && isCaseOwnerDoc(caseId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && isCaseOwnerDoc(caseId);
+        allow create: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(answerId)
+          && isValidSavedAnswer(incoming(), caseId)
+          && incoming().createdAt == request.time
+          && isCaseOwnerDoc(caseId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(caseId) && isValidId(answerId) && isCaseOwnerDoc(caseId);
+      }
+
+      match /reports/{reportId} {
+        allow get: if isValidId(caseId) && isValidId(reportId) && isCaseOwnerDoc(caseId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid && isCaseOwnerDoc(caseId);
+        allow create: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(reportId)
+          && isValidResearchReport(incoming(), caseId)
+          && incoming().createdAt == request.time
+          && isCaseOwnerDoc(caseId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(caseId) && isValidId(reportId) && isCaseOwnerDoc(caseId);
+      }
+    }
+  }
+}

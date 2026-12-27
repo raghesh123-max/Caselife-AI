@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Fraunces", "Noto Sans Devanagari", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-forest-950: #0D2119;
+  --color-forest-900: #132E24;
+  --color-forest-800: #1B4332;
+  --color-forest-700: #245742;
+  --color-forest-600: #316D54;
+  --color-forest-100: #EAF0EC;
+  --color-forest-50: #F4F7F5;
+
+  --color-gold-700: #876926;
+  --color-gold-600: #A38030;
+  --color-gold-500: #B08D3B;
+  --color-gold-400: #C5A252;
+  --color-gold-100: #F5EEDB;
+  --color-gold-50: #FBF7EC;
+
+  --color-canvas: #F7F8F6;
+  --color-surface: #FFFFFF;
+  --color-hairline: #E3E7E2;
+  --color-ink: #18241E;
+  --color-ink-muted: #55625B;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars for split research panes */
+.caseleaf-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.caseleaf-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.caseleaf-scroll::-webkit-scrollbar-thumb {
+  background: rgba(24, 36, 30, 0.16);
+  border-radius: 3px;
+}
+.caseleaf-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 36, 30, 0.28);
+}
+
+.caseleaf-scroll-dark::-webkit-scrollbar {
+  width: 5px;
+}
+.caseleaf-scroll-dark::-webkit-scrollbar-track {
+  background: transparent;
+}
+.caseleaf-scroll-dark::-webkit-scrollbar-thumb {
+  background: rgba(244, 246, 244, 0.18);
+  border-radius: 3px;
+}
